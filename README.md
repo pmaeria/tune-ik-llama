@@ -6,17 +6,22 @@ When you ask an agent to "set up this GGUF model on my GPU as fast as possible",
 
 ## What this is for
 
-**MoE models on [`ik_llama.cpp`](https://github.com/ikawrakow/ik_llama.cpp).** Specifically: Qwen3-A3B, Qwen3.6-A3B, Mixtral, DeepSeek-MoE, GLM-MoE — anything with routed experts.
+**MoE models on [`ik_llama.cpp`](https://github.com/ikawrakow/ik_llama.cpp).** This is the new class of highly efficient, consumer-hardware-friendly LLMs — big total parameter counts but tiny active parameter counts per token, so they punch way above their weight on a 12–16 GB GPU. The two models the skill was tested against:
 
-The whole point is that MoE models generate using only 3–4 B "active" parameters per token out of 30–35 B+ total, so you can fit a big-quality model on a small GPU *if* you split which experts live on GPU vs CPU correctly. `ik_llama.cpp` is the runtime that makes this fast: it adds three MoE-specific features stock llama.cpp doesn't have:
+- **Qwen 3.6 35B-A3B** (3B active out of 35B total) — most users will be here. Measured on a 16 GB 4060 Ti: ~95 tok/s for IQ3_K_R4, ~75 tok/s for IQ4_K_R4. Vision variant (`Qwen3.6-VL`) also works.
+- **Gemma 4 26B-A4B** (4B active out of 26B total) — ~80 tok/s for IQ4_XS on the same card.
+
+Other routed-expert architectures (Mixtral, DeepSeek-V2-Lite, Phi-3.5-MoE, etc.) should work in principle — same flags, same six-phase procedure — but aren't measured. Numbers in `references/empirical-data.md` are only for the two above.
+
+Why MoE? Because generation only reads the active experts per token (3–4 B out of 26–35 B+ total), so you can fit a big-quality model on a small GPU *if* you split which experts live on GPU vs CPU correctly. `ik_llama.cpp` is the runtime that makes that fast: it adds three MoE-specific features stock llama.cpp doesn't have:
 
 - `--n-cpu-moe N` — explicit per-layer expert offload to CPU
 - `-rtr` (run-time repack) — repacks tensors into the row-interleaved R4 layout at load time, so CPU-resident experts run at SIMD speed
 - `-fmoe` — fused MoE kernel, sizable speedup for the per-token expert routing
 
-Combined, these let you run a 35 B-A3B model on a 12–16 GB consumer card at 75–95 tok/s. The skill walks an agent through tuning all three on the user's specific hardware.
+The skill walks an agent through tuning all three on the user's specific hardware.
 
-**Not for dense models.** Llama 3.x, Gemma 3/4, Mistral non-MoE, Qwen-dense — the MoE knobs are no-ops or actively harmful. Use stock llama.cpp flags (`-ngl 99` if it fits on the GPU, otherwise reduce `-ngl` until it does). This skill doesn't help you there.
+**Not for dense models.** Llama 3.x, Gemma 3 (the dense one), Mistral non-MoE, Qwen-dense — the MoE knobs are no-ops or actively harmful. Use stock llama.cpp flags (`-ngl 99` if it fits on the GPU, otherwise reduce `-ngl` until it does). This skill doesn't help you there.
 
 ## Why this exists
 

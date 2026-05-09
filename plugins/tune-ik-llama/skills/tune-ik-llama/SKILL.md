@@ -7,7 +7,7 @@ description: Use when setting up, tuning, or debugging slow inference for a GGUF
 
 A working, fast `llama-server` config is the result of a measurement loop, not a guess. **Iron rule:** never hand the user a final command without measuring at least once. **Speed is the diagnostic signal, not VRAM headroom.**
 
-**Scope:** the `--n-cpu-moe` / `-rtr` / auto-spill machinery this skill teaches applies to **MoE models** (Qwen3-A3B, Qwen3.6-A3B, Mixtral, DeepSeek-MoE, anything with routed experts). For **dense models** (Llama, Gemma, Mistral non-MoE, Qwen dense), `--n-cpu-moe` and `-rtr` are no-ops or actively harmful — Phase 5 collapses to "use `-ngl 99` if it fits, otherwise drop `-ngl` until it does". The Phase 1-4 measurement loop and the Phase 6 ctx push still apply unchanged. If you don't know whether a model is MoE, check the GGUF metadata for `expert_count` / `expert_used_count` or look up the architecture.
+**Scope:** the `--n-cpu-moe` / `-rtr` / auto-spill machinery this skill teaches applies to **MoE models with routed experts** — tested on Qwen 3.6 35B-A3B and Gemma 4 26B-A4B; same procedure should work for Mixtral, DeepSeek-V2-Lite, Phi-3.5-MoE in principle but isn't measured. For **dense models** (Llama, Gemma 3, Mistral non-MoE, Qwen-dense), `--n-cpu-moe` and `-rtr` are no-ops or actively harmful — Phase 5 collapses to "use `-ngl 99` if it fits, otherwise drop `-ngl` until it does". The Phase 1-4 measurement loop and the Phase 6 ctx push still apply unchanged. If you don't know whether a model is MoE, check the GGUF metadata for `expert_count` / `expert_used_count` or look at the model name (`A3B`, `A4B`, `8x7B`, `MoE` are all signals).
 
 ## Phase 0 — Requirements (abort if missing)
 
@@ -52,7 +52,7 @@ Other model classes: predict fast-regime ceiling from `bandwidth × active-param
 
 ## Phase 6 — Push ctx and lock
 
-Raise `-c` toward the model's native max (256k for Qwen3.x, 128k for Gemma 3/4 and Llama 3.x, 32k for Mistral 7B v0.1, etc.). If you don't know the native max, check `n_ctx_train` in `llama-server`'s startup log or ask the user — don't guess and don't default to 256k. Idle-prompt speed is essentially flat across ctx range at q4_0 KV. Stress-test with a 5k-token prompt — confirm prefill doesn't OOM. Lock the highest ctx with ≥500 MiB free.
+Raise `-c` toward the model's native max (256k for Qwen3.x, 128k for Gemma 3 / Llama 3.x, 32k for Mistral 7B v0.1, etc.). For Gemma 4 26B-A4B we measured 256k working in practice. If you don't know the native max, check `n_ctx_train` in `llama-server`'s startup log or ask the user — don't guess and don't default to 256k. Idle-prompt speed is essentially flat across ctx range at q4_0 KV. Stress-test with a 5k-token prompt — confirm prefill doesn't OOM. Lock the highest ctx with ≥500 MiB free.
 
 Hand the user the output per `references/output-formats.md` (bare `llama-server` command by default; llama-swap config on request).
 

@@ -1,0 +1,21 @@
+{
+  "name": "tune-ik-llama",
+  "description": "Skill that guides agents through tuning ik_llama.cpp on VRAM-constrained NVIDIA GPUs to maximize speed and context length",
+  "version": "0.1.0",
+  "author": {
+    "name": "pmaeria"
+  },
+  "homepage": "https://github.com/pmaeria/tune-ik-llama",
+  "repository": "https://github.com/pmaeria/tune-ik-llama",
+  "license": "MIT",
+  "keywords": [
+    "ik-llama",
+    "llama-cpp",
+    "gguf",
+    "moe",
+    "quantization",
+    "vram",
+    "local-llm",
+    "performance-tuning"
+  ]
+}

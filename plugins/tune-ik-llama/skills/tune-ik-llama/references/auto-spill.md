@@ -13,15 +13,12 @@ VRAM headroom is **not** a reliable signal. Both regimes show "model used ~99% o
 - A model that *fits* with tight headroom: 90+ tok/s, 150 MiB free.
 - A model that's *auto-spilling*: 25 tok/s, 150 MiB free.
 
-**The reliable signal is generation throughput.** For 26-35B-A3B class MoE models on consumer NVIDIA cards (8-16 GB), expect:
+**The reliable signal is generation throughput.** Auto-spill is consistently **3-5× slower** than the fast regime *on the same card*. Use this relative rule rather than absolute tok/s numbers — fast-regime speed depends on memory bandwidth and FP4/INT4 hardware support, not on VRAM size:
 
-| Regime | Symptom |
-| --- | --- |
-| Fast | 60-100+ tok/s |
-| Auto-spill | 20-30 tok/s |
-| OOM | server fails to start |
+- A 3070 Ti 8 GB (608 GB/s) is actually faster than a 4060 Ti 16 GB (288 GB/s) for inference workloads.
+- RTX 50-series Blackwell cards have native FP4 / INT4 multiply-accumulate, which can roughly double throughput on 4-bit quants vs the same bandwidth on Ada (40-series) or Ampere (30-series).
 
-If you're seeing the auto-spill range, applying `-rtr` plus *enough* `--n-cpu-moe` will jump you to the fast regime. Empirically the jump is sharp — you'll go from ~25 tok/s to ~75 tok/s by raising `--n-cpu-moe` past a model-specific threshold while `-rtr` is set.
+So the diagnosis is: predict the card's fast-regime ceiling from bandwidth (see `empirical-data.md`), measure, and if you're getting 3-5× less than that, you're auto-spilling. Applying `-rtr` plus *enough* `--n-cpu-moe` jumps you up — the jump is sharp, you'll see it immediately.
 
 ## The `-rtr` flag
 
@@ -34,20 +31,34 @@ If you're seeing the auto-spill range, applying `-rtr` plus *enough* `--n-cpu-mo
 ## Decision rule
 
 ```
-After baseline measurement, look at predicted_per_second:
+After baseline measurement, compare predicted_per_second to the
+expected fast band for your VRAM tier (table above):
 
-  Fast (60-100+ tok/s for 26-35B-A3B class)
+  In the fast band
     → No -rtr. Just optimize -c (context).
 
-  Auto-spill (20-30 tok/s)
+  Far below the fast band (auto-spilling)
     → Add -rtr.
     → Sweep --n-cpu-moe upward in steps of 2.
-    → Watch for the threshold jump (sharp 25 → 75+ tok/s).
-    → Past threshold, raise 1-2 more for headroom.
+    → Watch for the threshold jump (sharp 3-5x speedup).
+    → Past threshold, raise enough to leave ≥1 GB free VRAM.
 
   OOM at startup
     → Raise --n-cpu-moe (more on CPU) or lower -c (less KV).
 ```
+
+## On 8 GB cards (community-reported data)
+
+A 3070 Ti 8 GB user published these numbers for **Qwen3.6 35B-A3B** at 64k ctx with q8_0 KV (less aggressive KV than the skill's q4_0 default). The pattern matches our 16 GB measurements — same auto-spill regime, same threshold-jump, just shifted because more layers must be CPU-resident:
+
+| `--n-cpu-moe` | tok/s | VRAM used |
+| --- | --- | --- |
+| (no flag) | 8.7 | 7.8 GB (auto-spill) |
+| 35 | 27.5 | 4.3 GB |
+| 30 | 32.5 | 5.6 GB |
+| 25 | **40.9** | 6.9 GB (~1.1 GB free) |
+
+Each `--n-cpu-moe` step ≈ +1.3 tok/s and ~260 MB more VRAM used. The user settled on `--n-cpu-moe 25` with ~1 GB free; pushing to 24 or lower would have OOM'd. This is the empirical source of the skill's "**≥1 GB headroom**" rule. 800 MB is the absolute floor — below that, vision encode spikes, large-prompt prefill buffers, or background VRAM consumption will OOM.
 
 ## The threshold-jump pattern (real data, 16 GB 4060 Ti)
 

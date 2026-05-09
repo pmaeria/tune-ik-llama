@@ -15,20 +15,42 @@ These are the "speed ceiling" reference points an agent can use to predict what'
 | Qwopus3.6-35B-A3B IQ4_XS | plain IQ4 | 3B | 256k | 10 | yes | ~82 |
 | Gemma 4 26B-A4B IQ4_XS | plain IQ4 | 4B | 256k | 0 | no | ~80 |
 
+## Community data — 8 GB RTX 3070 Ti
+
+Numbers reported by an 8 GB user for **Qwen3.6 35B-A3B** at 64k ctx with q8_0 KV (heavier KV than the q4_0 the skill recommends, kept here for fidelity to the source):
+
+| `--n-cpu-moe` | tok/s | VRAM used | RAM used |
+| --- | --- | --- | --- |
+| (no flag) | 8.7 | 7.8 GB | 13.6 GB |
+| 35 | 27.5 | 4.3 GB | 12.1 GB |
+| 30 | 32.5 | 5.6 GB | 12 GB |
+| 25 | **40.9** | 6.9 GB (~1.1 GB free) | 12 GB |
+
+Same threshold-jump pattern we measured on 16 GB, just shifted: each `--n-cpu-moe` step ≈ +1.3 tok/s and ~260 MB more VRAM used. Sweet spot at `--n-cpu-moe 25` with ~1 GB free. This is the empirical anchor for the skill's "≥1 GB headroom" rule.
+
 ## Patterns to extrapolate to other GPUs
 
-### Speed ceiling scales with bandwidth × active params
+### Speed ceiling scales with bandwidth × active params (NOT VRAM size)
 
-Generation is bandwidth-bound. **tok/s ≈ (effective bandwidth) / (active param bytes per token)**.
+Generation is bandwidth-bound. **tok/s ≈ (effective bandwidth) / (active param bytes per token)**. VRAM determines whether the model *fits*, not how fast it *runs* once it does.
 
-| GPU | Memory bandwidth | Expected ceiling for 3B-active IQ4 | …for 4B-active IQ4 |
-| --- | --- | --- | --- |
-| RTX 3060 12 GB | 360 GB/s | ~95-110 tok/s | ~70-85 tok/s |
-| RTX 4060 Ti 16 GB | 288 GB/s | ~80-95 tok/s | ~60-72 tok/s |
-| RTX 4070 12 GB | 504 GB/s | ~120-140 tok/s | ~90-110 tok/s |
-| RTX 4090 24 GB | 1008 GB/s | ~250-300 tok/s | ~190-220 tok/s |
+| GPU | VRAM | Memory bandwidth | Native FP4? | Expected ceiling, 3B-active IQ4 |
+| --- | --- | --- | --- | --- |
+| RTX 3060 12 GB | 12 | 360 GB/s | no | ~95-110 |
+| RTX 3070 Ti 8 GB | 8 | 608 GB/s | no | ~140-170 (if it fits) |
+| RTX 4060 Ti 16 GB | 16 | 288 GB/s | no | ~80-95 |
+| RTX 4070 12 GB | 12 | 504 GB/s | no | ~120-140 |
+| RTX 4090 24 GB | 24 | 1008 GB/s | no | ~250-300 |
+| RTX 5070 12 GB | 12 | ~672 GB/s | **yes** | ~150-180 (FP4 path), ~165 baseline |
+| RTX 5080 16 GB | 16 | ~960 GB/s | **yes** | ~210-260 (FP4 path) |
+| RTX 5090 32 GB | 32 | ~1792 GB/s | **yes** | ~400+ (FP4 path) |
 
-These are rough fast-regime ceilings *when fully on GPU*. Pushing weights to CPU drops you toward CPU memory bandwidth (~50-90 GB/s for DDR5 dual-channel desktop), which is why CPU-resident experts dominate latency.
+Two important caveats:
+
+1. **VRAM ≠ speed.** A 3070 Ti 8 GB (608 GB/s) outpaces a 4060 Ti 16 GB (288 GB/s) for any model that fits on both — even though "16 > 8". Speed scales with bandwidth.
+2. **RTX 50-series (Blackwell) has native FP4 / INT4 multiply-accumulate**, which can roughly double throughput on 4-bit quants compared to a same-bandwidth 30/40-series card. The skill's auto-spill rule still holds; the absolute tok/s ceiling is just higher.
+
+These are rough fast-regime ceilings *when the model is fully on GPU*. Pushing weights to CPU drops you toward CPU memory bandwidth (~50-90 GB/s for DDR5 dual-channel desktop, ~60-110 GB/s for DDR5 server), which is why CPU-resident experts dominate latency once you're spilling.
 
 ### Total params govern fit, not speed
 

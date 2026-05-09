@@ -37,22 +37,26 @@ Start `llama-server`. Send a 5-token chat completion to `/v1/chat/completions`. 
 
 ## Phase 4 — Diagnose by speed (CRITICAL)
 
-For 26-35B-A3B MoE on 8-16 GB consumer NVIDIA cards:
+**Auto-spill is consistently 3-5× slower than the fast regime on the same card.** Use this relative rule, not absolute numbers — speed depends on the card's memory bandwidth (not VRAM size: a 3070 Ti 8 GB at 608 GB/s outpaces a 4060 Ti 16 GB at 288 GB/s) and on whether the card has native FP4/INT4 hardware (RTX 50-series).
 
-- **Fast (60-100+ tok/s):** correct. Skip to Phase 6.
-- **Auto-spill (20-30 tok/s):** experts are silently spilling. Add `-rtr` if absent, sweep `--n-cpu-moe` up in steps of 2 until speed jumps to 70+ tok/s — the jump is sharp. See `references/auto-spill.md`.
-- **OOM at startup:** raise `--n-cpu-moe` or lower `-c`.
+Predict the card's fast-regime ceiling roughly as `(memory_bandwidth_GB/s) ÷ (active_params_GB_per_token)` — typically 0.5-2 GB/token at IQ3/IQ4 for 3-4B-active MoE. See `references/empirical-data.md` for measured numbers and per-card examples.
 
-Other model classes: predict fast-regime ceiling from `bandwidth × active-params` — see `references/empirical-data.md`.
+After baseline measurement:
+
+- **Speed near or above predicted ceiling:** fast regime. Skip to Phase 6.
+- **Speed 3-5× lower than ceiling:** auto-spilling. Add `-rtr` if absent and sweep `--n-cpu-moe` upward in steps of 2 until speed jumps sharply (the threshold jump is unmistakable). See `references/auto-spill.md`.
+- **OOM at startup:** raise `--n-cpu-moe` further or lower `-c`.
 
 ## Phase 5 — Sweep `--n-cpu-moe`
 
-- **Fits:** lower toward 0 in steps of 1 until VRAM headroom reaches ~500 MiB.
-- **Spill-risk:** find the threshold jump, then raise 1-2 more for ≥500 MiB headroom.
+Target headroom is **≥1 GB free VRAM** (~1024 MiB). 800 MiB is the absolute floor; below that, vision encode spikes, long-prompt prefill buffers, or background apps will push you to OOM.
+
+- **Fits:** lower `--n-cpu-moe` toward 0 in steps of 1 until VRAM headroom approaches 1 GB. Each step ≈ +1-2 tok/s but eats ~250 MB.
+- **Spill-risk:** find the threshold jump, then raise just enough to reach ≥1 GB headroom.
 
 ## Phase 6 — Push ctx and lock
 
-Raise `-c` toward the model's native max (256k for Qwen3.x, 128k for Gemma 3 / Llama 3.x, 32k for Mistral 7B v0.1, etc.). For Gemma 4 26B-A4B we measured 256k working in practice. If you don't know the native max, check `n_ctx_train` in `llama-server`'s startup log or ask the user — don't guess and don't default to 256k. Idle-prompt speed is essentially flat across ctx range at q4_0 KV. Stress-test with a 5k-token prompt — confirm prefill doesn't OOM. Lock the highest ctx with ≥500 MiB free.
+Raise `-c` toward the model's native max (Qwen3.x 256k, Gemma 4 26B-A4B 256k as measured, Gemma 3 / Llama 3.x 128k, Mistral 7B v0.1 32k). Unsure? Check `n_ctx_train` in `llama-server`'s startup log or ask the user — don't default to 256k. Idle-prompt speed is flat across ctx at q4_0 KV. Stress-test with a 5k-token prompt; lock the highest ctx with **≥1 GB free**.
 
 Hand the user the output per `references/output-formats.md` (bare `llama-server` command by default; llama-swap config on request).
 

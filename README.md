@@ -28,30 +28,34 @@ NVIDIA only (CUDA), Windows / Linux / WSL. Runs `nvidia-smi` to read VRAM dynami
 
 ### Claude Code
 
-Once published to a marketplace:
+Add this repo as a marketplace, then install the plugin:
 
-```bash
-/plugin install tune-ik-llama@<marketplace>
+```
+/plugin marketplace add pmaeria/tune-ik-llama
+/plugin install tune-ik-llama@tune-ik-llama
 ```
 
-Or install directly from this repo:
-
-```bash
-/plugin install tune-ik-llama@https://github.com/pmaeria/tune-ik-llama
-```
+The first line registers `https://github.com/pmaeria/tune-ik-llama` as a marketplace named `tune-ik-llama`. The second installs the plugin from that marketplace. After install, run `/reload-plugins` (or restart Claude Code) so the skill becomes available.
 
 ### Codex CLI
+
+The repo also ships a Codex plugin manifest at `plugins/tune-ik-llama/.codex-plugin/plugin.json`. Install with:
 
 ```bash
 codex plugin install https://github.com/pmaeria/tune-ik-llama
 ```
 
+(Codex install path may vary by version — see Codex docs.)
+
 ### Manual install (any agent)
 
-Copy `skills/tune-ik-llama/` into the agent's skills directory:
+Clone the repo and copy the skill into your agent's skills directory:
 
-- Claude Code: `~/.claude/skills/`
-- Codex: `~/.agents/skills/`
+```bash
+git clone https://github.com/pmaeria/tune-ik-llama
+cp -r tune-ik-llama/plugins/tune-ik-llama/skills/tune-ik-llama ~/.claude/skills/
+# or for Codex: ~/.agents/skills/
+```
 
 The skill auto-loads on next session.
 
@@ -68,14 +72,22 @@ The agent loads the skill, runs `nvidia-smi`, predicts the regime, runs a baseli
 
 ## What's included
 
-- `skills/tune-ik-llama/SKILL.md` — the six-phase procedure (loaded into agent context on activation)
-- `skills/tune-ik-llama/references/` — progressive-disclosure reference docs:
-  - `quant-guide.md` — IQ vs Q vs K vs R4 quants, why imatrix-IQ_K is recommended, where to find them
-  - `auto-spill.md` — the auto-spill phenomenon, when `-rtr` helps, detection by speed
-  - `empirical-data.md` — measured numbers from Qwen3.6-35B and Gemma-4-26B on a 16 GB 4060 Ti, plus how to scale predictions to 8/12/24 GB cards
-  - `output-formats.md` — command-line and llama-swap config templates
-- `docs/design.md` — design rationale
-- `docs/test-scenarios.md` — TDD pressure scenarios used to verify the skill works
+```
+.claude-plugin/marketplace.json       # Marketplace manifest (so /plugin marketplace add works)
+plugins/tune-ik-llama/
+  .claude-plugin/plugin.json          # Claude Code plugin manifest
+  .codex-plugin/plugin.json           # Codex plugin manifest
+  skills/tune-ik-llama/
+    SKILL.md                          # Six-phase procedure (loaded into agent context on activation)
+    references/
+      quant-guide.md                  # IQ vs Q vs K vs R4, recommendations
+      auto-spill.md                   # The phenomenon, -rtr rule, threshold-jump data
+      empirical-data.md               # Measured configs on 16 GB 4060 Ti + GPU bandwidth scaling
+      output-formats.md               # Bare command vs llama-swap config templates
+docs/
+  design.md                           # Design rationale
+  test-scenarios.md                   # RED-phase pressure scenarios + baseline gaps
+```
 
 ## Development
 

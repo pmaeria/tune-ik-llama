@@ -1,0 +1,20 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "tune-ik-llama",
+  "description": "Skills for tuning ik_llama.cpp on VRAM-constrained NVIDIA GPUs",
+  "owner": {
+    "name": "pmaeria"
+  },
+  "plugins": [
+    {
+      "name": "tune-ik-llama",
+      "description": "Six-phase procedure for discovering optimal --n-cpu-moe, -rtr, and context settings on a VRAM-constrained NVIDIA GPU. Detects auto-spill, applies -rtr only when needed, pushes context to native max. NVIDIA only (CUDA).",
+      "author": {
+        "name": "pmaeria"
+      },
+      "category": "development",
+      "source": "./plugins/tune-ik-llama",
+      "homepage": "https://github.com/pmaeria/tune-ik-llama"
+    }
+  ]
+}

@@ -13,6 +13,53 @@ When you ask an agent to "set up this GGUF model on my GPU as fast as possible",
 
 A typical agent without this skill will pick generic flags, accept the slow regime, and never push context past the user's stated minimum. With this skill loaded, the agent diagnoses by speed, applies `-rtr` only when needed, sweeps `--n-cpu-moe` correctly, and lands on a working command.
 
+## Getting started
+
+Four steps from "freshly built PC" to "running a 35B model on your GPU at 80+ tok/s".
+
+### 1. Compile ik_llama.cpp
+
+There are no pre-built binaries — you compile from source. Rough flow on Windows + CUDA:
+
+```bash
+git clone https://github.com/ikawrakow/ik_llama.cpp
+cd ik_llama.cpp
+cmake -B build -DGGML_CUDA=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release -j
+```
+
+You'll need CMake, a C++ compiler (Visual Studio Build Tools on Windows; gcc/clang on Linux), and the CUDA toolkit. Full build instructions for all platforms are in the [upstream README](https://github.com/ikawrakow/ik_llama.cpp).
+
+The binary lands at `build/bin/Release/llama-server.exe` (Windows) or `build/bin/llama-server` (Linux/macOS).
+
+### 2. Download a starter model
+
+For a 12–16 GB NVIDIA GPU, start with **Qwen 3.6 35B-A3B** — a 35B-parameter MoE with only 3B active per token, so generation is fast despite the size. Two imatrix-calibrated quants prepared with the row-interleaved R4 layout:
+
+| Quant | Size | Best for |
+| --- | --- | --- |
+| [`Qwen3.6-35B-A3B-IQ3_K_R4`](https://huggingface.co/abovespec/Qwen3.6-35B-A3B-IQ3_K_R4-GGUF) | ~14 GB | Speed-first. Fits cleanly on 12 GB+ cards. ~95 tok/s measured on a 16 GB 4060 Ti. |
+| [`Qwen3.6-35B-A3B-IQ4_K_R4`](https://huggingface.co/abovespec/Qwen3.6-35B-A3B-IQ4_K_R4-GGUF) | ~18.5 GB | Quality-first. Will auto-spill on 12–16 GB cards; the skill handles it. ~75 tok/s measured on the same card. |
+
+Smaller GPU? Step down to a smaller model (Gemma 3 12B Q4_K_M, Mistral 7B). Larger GPU (24 GB+)? `IQ4_K_R4` fits cleanly and goes faster.
+
+### 3. Save it somewhere
+
+Anywhere — the skill makes no assumptions about folder layout. Just remember the path:
+
+```
+C:\LocalLLM\models\Qwen3.6-35B-A3B-IQ4_K_R4.gguf       # Windows
+~/models/Qwen3.6-35B-A3B-IQ4_K_R4.gguf                  # Linux / macOS
+```
+
+### 4. Let the skill rip
+
+Open Claude Code in any directory and describe what you want:
+
+> "I have an RTX 3060 12 GB and just downloaded Qwen3.6-35B-A3B-IQ4_K_R4.gguf to ~/models/. ik_llama.cpp is at ~/ik_llama.cpp. Get me running fast."
+
+The agent loads the skill, runs `nvidia-smi`, picks starting flags, measures throughput, sweeps `--n-cpu-moe`, pushes context to native max, hands you a working `llama-server` command.
+
 ## Hardware scope
 
 NVIDIA only (CUDA), Windows / Linux / WSL. Runs `nvidia-smi` to read VRAM dynamically — works on 8 GB, 12 GB, 16 GB, 24 GB cards. AMD ROCm and Apple Silicon are out of scope; the auto-spill rule was derived from CUDA and may not transfer.
@@ -94,6 +141,12 @@ docs/
 This skill was developed using [Test-Driven Development for skills](https://github.com/obra/superpowers/blob/main/skills/writing-skills/SKILL.md): adversarial pressure scenarios first (subagents without the skill), measured baseline gaps, wrote SKILL.md to address them, verified compliance, refactored against new rationalizations.
 
 Test scenarios live in `docs/test-scenarios.md`.
+
+## Credits
+
+This skill was inspired by [@above_spec](https://x.com/above_spec)'s post on running Qwen 3.6 35B-A3B locally with ik_llama.cpp: <https://x.com/above_spec/status/2051022853181493629>. The IQ_K_R4 quants linked in [Getting started](#2-download-a-starter-model) come from their HuggingFace page.
+
+Empirical numbers in `references/empirical-data.md` were measured by the author on a 16 GB RTX 4060 Ti.
 
 ## License
 

@@ -92,6 +92,8 @@ NVIDIA only (CUDA), Windows / Linux / WSL. Runs `nvidia-smi` to read VRAM dynami
 
 ## Installation
 
+Install separately for each agent harness you use.
+
 ### Claude Code
 
 Add this repo as a marketplace, then install the plugin:
@@ -101,21 +103,27 @@ Add this repo as a marketplace, then install the plugin:
 /plugin install tune-ik-llama@tune-ik-llama
 ```
 
-The first line registers `https://github.com/pmaeria/tune-ik-llama` as a marketplace named `tune-ik-llama`. The second installs the plugin from that marketplace. After install, run `/reload-plugins` (or restart Claude Code) so the skill becomes available.
+The first line registers `https://github.com/pmaeria/tune-ik-llama` as a marketplace named `tune-ik-llama`. The second installs the plugin from that marketplace. After install, run `/reload-plugins` (or restart Claude Code).
+
+**Verify:** ask the agent *"tune ik_llama.cpp on my GPU"* — it should respond with the six-phase procedure (pre-flight → predict regime → baseline → diagnose → sweep MoE → push ctx).
 
 ### Codex CLI
 
-The repo also ships a Codex plugin manifest at `plugins/tune-ik-llama/.codex-plugin/plugin.json`. Install with:
+The repo ships a Codex plugin manifest at `plugins/tune-ik-llama/.codex-plugin/plugin.json`. To install:
 
-```bash
-codex plugin install https://github.com/pmaeria/tune-ik-llama
-```
+1. Run `/plugins` inside Codex CLI.
+2. Search for "tune-ik-llama" (only available after the plugin is published to a Codex-discoverable source) or add the GitHub repo as a custom plugin source per your Codex CLI version's docs.
+3. Select the plugin and confirm install.
 
-(Codex install path may vary by version — see Codex docs.)
+**Verify:** same prompt as Claude Code.
+
+### Codex App
+
+In the Codex app sidebar, navigate to Plugins, find "tune-ik-llama" (after the repo is published and indexed), and install. Same verification prompt.
 
 ### Manual install (any agent)
 
-Clone the repo and copy the skill into your agent's skills directory:
+If your harness isn't listed above, clone the repo and copy the skill into your agent's skills directory:
 
 ```bash
 git clone https://github.com/pmaeria/tune-ik-llama
@@ -123,7 +131,7 @@ cp -r tune-ik-llama/plugins/tune-ik-llama/skills/tune-ik-llama ~/.claude/skills/
 # or for Codex: ~/.agents/skills/
 ```
 
-The skill auto-loads on next session.
+The skill auto-loads on next session. Verify with the same prompt.
 
 ## Usage
 

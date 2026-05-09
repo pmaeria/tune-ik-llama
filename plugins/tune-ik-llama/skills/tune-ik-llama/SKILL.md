@@ -7,15 +7,17 @@ description: Use when setting up, tuning, or debugging slow inference for a GGUF
 
 A working, fast `llama-server` config is the result of a measurement loop, not a guess. **Iron rule:** never hand the user a final command without measuring at least once. **Speed is the diagnostic signal, not VRAM headroom.**
 
+**Scope:** the `--n-cpu-moe` / `-rtr` / auto-spill machinery this skill teaches applies to **MoE models** (Qwen3-A3B, Qwen3.6-A3B, Mixtral, DeepSeek-MoE, anything with routed experts). For **dense models** (Llama, Gemma, Mistral non-MoE, Qwen dense), `--n-cpu-moe` and `-rtr` are no-ops or actively harmful — Phase 5 collapses to "use `-ngl 99` if it fits, otherwise drop `-ngl` until it does". The Phase 1-4 measurement loop and the Phase 6 ctx push still apply unchanged. If you don't know whether a model is MoE, check the GGUF metadata for `expert_count` / `expert_used_count` or look up the architecture.
+
 ## Phase 0 — Requirements (abort if missing)
 
-- ik_llama.cpp build (the `ikawrakow/ik_llama.cpp` fork — `-rtr` and IQ_K_R4 are not in stock llama.cpp). Verify with `llama-server --version` or accept user assertion.
-- NVIDIA GPU with `nvidia-smi`. AMD/Apple Silicon: stop, the rules don't transfer.
+- ik_llama.cpp build (`ikawrakow/ik_llama.cpp` fork — `-rtr` and IQ_K_R4 aren't in stock llama.cpp). Verify with `llama-server --version` or take user's word.
+- NVIDIA GPU with `nvidia-smi`. AMD/Apple: stop.
 - A GGUF model file path.
 
 ## Phase 1 — Pre-flight
 
-Run `nvidia-smi --query-gpu=name,memory.total,memory.free --format=csv`. Record model size in GB. Add mmproj size if vision. If user is choosing a quant, recommend imatrix-IQ_K — see `references/quant-guide.md`.
+Run `nvidia-smi --query-gpu=name,memory.total,memory.free --format=csv`. Record model size in GB (add mmproj size for vision). If user is choosing a quant, recommend imatrix-IQ_K — see `references/quant-guide.md`.
 
 ## Phase 2 — Predict regime
 
@@ -35,13 +37,13 @@ Start `llama-server`. Send a 5-token chat completion to `/v1/chat/completions`. 
 
 ## Phase 4 — Diagnose by speed (CRITICAL)
 
-For 26-35B-A3B-class MoE on 8-16 GB consumer NVIDIA cards:
+For 26-35B-A3B MoE on 8-16 GB consumer NVIDIA cards:
 
-- **Fast (60-100+ tok/s):** correct config. Skip to Phase 6.
-- **Auto-spill (20-30 tok/s):** model is loaded but experts are silently spilling badly. Add `-rtr` if absent and sweep `--n-cpu-moe` upward in steps of 2 until speed jumps to 70+ tok/s. The jump is sharp. See `references/auto-spill.md`.
+- **Fast (60-100+ tok/s):** correct. Skip to Phase 6.
+- **Auto-spill (20-30 tok/s):** experts are silently spilling. Add `-rtr` if absent, sweep `--n-cpu-moe` up in steps of 2 until speed jumps to 70+ tok/s — the jump is sharp. See `references/auto-spill.md`.
 - **OOM at startup:** raise `--n-cpu-moe` or lower `-c`.
 
-For other model classes, predict the fast-regime ceiling from `bandwidth × active-params` — see `references/empirical-data.md`.
+Other model classes: predict fast-regime ceiling from `bandwidth × active-params` — see `references/empirical-data.md`.
 
 ## Phase 5 — Sweep `--n-cpu-moe`
 
@@ -50,7 +52,7 @@ For other model classes, predict the fast-regime ceiling from `bandwidth × acti
 
 ## Phase 6 — Push ctx and lock
 
-Raise `-c` toward native max (256k for Qwen3.x, 128k for Gemma 3/4). Idle-prompt speed is essentially flat across ctx range at q4_0 KV. Stress-test with a 5k-token prompt — confirm prefill doesn't OOM. Lock the highest ctx with ≥500 MiB free.
+Raise `-c` toward the model's native max (256k for Qwen3.x, 128k for Gemma 3/4 and Llama 3.x, 32k for Mistral 7B v0.1, etc.). If you don't know the native max, check `n_ctx_train` in `llama-server`'s startup log or ask the user — don't guess and don't default to 256k. Idle-prompt speed is essentially flat across ctx range at q4_0 KV. Stress-test with a 5k-token prompt — confirm prefill doesn't OOM. Lock the highest ctx with ≥500 MiB free.
 
 Hand the user the output per `references/output-formats.md` (bare `llama-server` command by default; llama-swap config on request).
 

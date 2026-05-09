@@ -4,6 +4,20 @@ A Claude Code / Codex plugin that gives your agent a procedure for tuning [`ik_l
 
 When you ask an agent to "set up this GGUF model on my GPU as fast as possible", the agent loads this skill and walks through a concrete six-phase workflow: detect hardware, predict whether the model will fit, measure baseline speed, diagnose the regime, sweep `--n-cpu-moe`, and push context to the model's native max — instead of guessing flags.
 
+## What this is for
+
+**MoE models on [`ik_llama.cpp`](https://github.com/ikawrakow/ik_llama.cpp).** Specifically: Qwen3-A3B, Qwen3.6-A3B, Mixtral, DeepSeek-MoE, GLM-MoE — anything with routed experts.
+
+The whole point is that MoE models generate using only 3–4 B "active" parameters per token out of 30–35 B+ total, so you can fit a big-quality model on a small GPU *if* you split which experts live on GPU vs CPU correctly. `ik_llama.cpp` is the runtime that makes this fast: it adds three MoE-specific features stock llama.cpp doesn't have:
+
+- `--n-cpu-moe N` — explicit per-layer expert offload to CPU
+- `-rtr` (run-time repack) — repacks tensors into the row-interleaved R4 layout at load time, so CPU-resident experts run at SIMD speed
+- `-fmoe` — fused MoE kernel, sizable speedup for the per-token expert routing
+
+Combined, these let you run a 35 B-A3B model on a 12–16 GB consumer card at 75–95 tok/s. The skill walks an agent through tuning all three on the user's specific hardware.
+
+**Not for dense models.** Llama 3.x, Gemma 3/4, Mistral non-MoE, Qwen-dense — the MoE knobs are no-ops or actively harmful. Use stock llama.cpp flags (`-ngl 99` if it fits on the GPU, otherwise reduce `-ngl` until it does). This skill doesn't help you there.
+
 ## Why this exists
 
 `ik_llama.cpp` has two interacting features that are easy to get wrong:
